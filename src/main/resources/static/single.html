@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ko">
+	<head>
+	<meta charset="utf-8" />
+	<title>Reader TCP 실시간 뷰</title>
+		<style>
+		body {
+			font-family: system-ui, sans-serif;
+			margin: 18px;
+		}
+		
+		#log {
+			height: 420px;
+			border: 1px solid #ccc;
+			padding: 10px;
+			overflow: auto;
+			white-space: pre-wrap;
+		}
+		
+		#row {
+			display: flex;
+			gap: 8px;
+			margin-top: 10px;
+		}
+		
+		input {
+			flex: 1;
+			padding: 10px;
+			font-size: 14px;
+		}
+		
+		button {
+			padding: 10px 14px;
+		}
+		
+		.rx {
+			
+		}
+		
+		.tx {
+			
+		}
+		
+		.info {
+			opacity: 0.8;
+		}
+		</style>
+	</head>
+	<body>
+
+		<h3>리더기 TCP 메시지 (CRLF) — 실시간(WebSocket)</h3>
+	<!-- 
+		<div style="margin-bottom: 10px;">
+			<label for="deviceId">장비 선택:</label> <select id="deviceId">
+				<option value="reader-1">reader-1</option>
+				<option value="reader-2">reader-2</option>
+				<option value="reader-3">reader-3</option>
+			</select>
+		</div>
+	
+		<div style="margin-bottom: 10px;">
+			<input type="text" id="msgInput" placeholder="명령 입력 (:alive 등)"
+				style="width: 300px;">
+			<button onclick="sendMsg()">전송</button>
+		</div>
+	
+		<pre id="log" style="border: 1px solid #ccc; padding: 10px; height: 400px; overflow: auto;"></pre>
+	 -->
+		<div id="log"></div>
+	
+		<div id="row">
+			<input id="msg" placeholder="보낼 메시지 입력 (Enter로 전송)" />
+			<button id="send">전송</button>
+		</div>
+	
+		<script>
+			const log = document.getElementById('log');
+			const msg = document.getElementById('msg');
+			const sendBtn = document.getElementById('send');
+			const MAX_LINES = 1000;
+			const lines = [];                // 로그를 배열로 보관
+
+			function append(line){
+				lines.push(line)
+				  // 최대 라인 수 초과 시 앞에서 제거
+				if (lines.length > MAX_LINES) {
+					lines.splice(0, lines.length - MAX_LINES);
+//					console.log(lines)
+				}
+				log.textContent = lines.join("\n");
+				log.scrollTop = log.scrollHeight;
+				//log.textContent += (log.textContent ? "\n" : "") + line;
+			}
+			
+			const ws = new WebSocket(`ws://${location.host}/ws`);
+			
+			ws.onopen = () => append("[INFO] WS 연결됨");
+			ws.onclose = () => append("[INFO] WS 끊김");
+			ws.onerror = () => append("[INFO] WS 에러");
+			
+			ws.onmessage = (ev) => {
+				console.log(ev)
+			  try {
+			    const o = JSON.parse(ev.data);
+			    if (o.type === "rx") {
+			      append(`[RX ${o.ts}] READER_ID : ${o.deviceId} | ${o.text}    (HEX: ${o.hex})`);
+			    } else if (o.type === "tx") {
+			      append(`[TX ${o.ts}] READER_ID : ${o.deviceId} | ${o.text}    (HEX: ${o.hex})`);
+			    } else if(o.type === "hb"){
+			      append(`[HB ${o.ts}] READER_ID : ${o.deviceId} | ${o.text}    (HEX: ${o.hex})`);
+			    } else {
+			      append(`[INFO ${o.ts}] READER_ID : ${o.deviceId} | ${o.msg}`);
+			    }
+			  } catch(e) {
+			    append(ev.data);
+			  }
+			};
+			
+			function send(){
+			  const v = msg.value.trim();
+			  if(!v) return;
+			  ws.send(v);
+			  msg.value = "";
+			}
+			
+			sendBtn.onclick = send;
+			msg.addEventListener("keydown", (e)=>{ if(e.key === "Enter") send(); });
+			
+			
+			
+			function sendMsg() {
+				  const deviceId = document.getElementById("deviceId").value;
+				  const cmd = document.getElementById("msgInput").value.trim();
+
+				  if (!cmd) {
+				    alert("명령을 입력해라");
+				    return;
+				  }
+
+				  const payload = deviceId + "|" + cmd;
+				  ws.send(payload);
+
+				  document.getElementById("msgInput").value = "";
+			}
+			
+			
+			
+		</script>
+	</body>
+</html>

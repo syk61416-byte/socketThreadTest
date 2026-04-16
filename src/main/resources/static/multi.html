@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>TCP Bridge Monitor</title>
+</head>
+<body>
+  <h2>TCP Bridge Monitor</h2>
+
+  <div style="margin-bottom:10px;">
+    <label for="deviceId">장비 선택:</label>
+    <select id="deviceId">
+      <option value="" selected>All</option>
+      <option value="reader-1">reader-1</option>
+      <option value="reader-2">reader-2</option>
+      <option value="reader-3">reader-3</option>
+      <option value="reader-4">reader-4</option>
+    </select>
+  </div>
+<button onclick="clearLog()">Clear</button>
+  <div style="margin-bottom:10px;">
+    <input type="text" id="msgInput" placeholder="명령 입력 (:alive 등)" style="width:300px;">
+    <button onclick="sendMsg()">전송</button>
+  </div>
+
+  <pre id="log" style="border:1px solid #ccc; padding:10px; height:400px; overflow:auto;"></pre>
+
+	<script>
+	const MAX_LOG_LINES = 300;
+	const log = document.getElementById("log");
+    const ws = new WebSocket("ws://" + location.host + "/ws");
+
+    ws.onopen = function() {
+      log.textContent += "[SYSTEM] WebSocket 연결됨\n";
+    };
+
+    ws.onclose = function() {
+      log.textContent += "[SYSTEM] WebSocket 종료됨\n";
+    };
+
+    ws.onerror = function(e) {
+      log.textContent += "[SYSTEM] WebSocket 오류\n";
+    };
+
+    // 받은 메세지 처리 부분
+    ws.onmessage = function(event) {
+      const selDeviceId = document.getElementById("deviceId").value;
+      try {
+        const data = JSON.parse(event.data);
+
+        if (data.type === "deviceList") {
+          renderDeviceSelect(data.devices);
+          return;
+        }
+        
+        const ts = data.ts || "";
+        const deviceId = data.deviceId || "-";
+		console.log(deviceId)
+        if(selDeviceId != 'ALL' && deviceId != selDeviceId){
+          console.log('필터링')
+          return
+        }
+        const type = data.type || "-";
+        const text = data.text || data.msg || "";
+        const hex = data.hex ? (" | HEX: " + data.hex) : "";
+        log.textContent += "[" + ts + "] [" + deviceId + "] [" + type + "] " + text + hex + "\n";
+      } catch (e) {
+        log.textContent += event.data + "\n";
+      }
+
+      log.scrollTop = log.scrollHeight;
+    };
+	function renderDeviceSelect(devices) {
+		const select = document.getElementById("deviceId");
+		const currentValue = select.value;
+
+		select.innerHTML = "";
+		select.innerHTML = "<option value='ALL' selected>ALL</option>";
+
+		if (!devices || devices.length === 0) {
+			const opt = document.createElement("option");
+			opt.value = "";
+			opt.textContent = "연결된 리더 없음";
+			select.appendChild(opt);
+			select.disabled = true;
+			return;
+		}
+
+		select.disabled = false;
+
+		devices.forEach(device => {
+			const opt = document.createElement("option");
+			opt.value = device.id;
+			opt.textContent = device.id;
+			select.appendChild(opt);
+		});
+
+    	  // 기존 선택값 유지 시도
+		const exists = devices.some(d => d.id === currentValue);
+		if (exists) {
+			select.value = currentValue;
+		}
+	}
+    function sendMsg() {
+      const deviceId = document.getElementById("deviceId").value;
+      const cmd = document.getElementById("msgInput").value.trim();
+
+      if (!cmd) {
+        alert("명령을 입력해라");
+        return;
+      }
+
+      const payload = deviceId + "|" + cmd;
+      ws.send(payload);
+
+      log.textContent += "[SEND] " + payload + "\n";
+      log.scrollTop = log.scrollHeight;
+
+      document.getElementById("msgInput").value = "";
+    }
+
+    document.getElementById("msgInput").addEventListener("keydown", function(e) {
+      if (e.key === "Enter") {
+        sendMsg();
+      }
+    });
+    function clearLog() {
+    	document.getElementById("log").innerHTML = "";
+	}
+  </script>
+</body>
+</html>
